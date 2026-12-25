@@ -13,7 +13,8 @@
   },
   "files": [
     "dist",
-    "scripts/live.mjs"
+    "scripts/live.mjs",
+    "npm-shrinkwrap.json"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
