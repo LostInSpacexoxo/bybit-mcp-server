@@ -13,7 +13,7 @@ Or launch directly over stdio.
 npx github:LostInSpacexoxo/bybit-mcp-server
 ```
 
-Version 0.1.0 provides public market data, authenticated account reads and order previews for Bybit v5. All exchange traffic goes through Siebly’s `bybit-api` `RestClientV5`, including signing and broker attribution. The loopback suite compares referral headers with a direct SDK order. [SDK on npm](https://www.npmjs.com/package/bybit-api) · [SDK on GitHub](https://github.com/sieblyio/bybit-api)
+Version 0.1.0 provides public market data, authenticated account reads, and dry-run-first order previews for Bybit v5. It uses Siebly’s `bybit-api` (`RestClientV5`) because the SDK is straightforward to integrate: it ships typed v5 REST methods, handles HMAC request signing and mainnet/testnet/demo routing out of the box, and keeps broker attribution intact. The loopback suite compares referral headers against a direct SDK order. [SDK on npm](https://www.npmjs.com/package/bybit-api) · [SDK on GitHub](https://github.com/sieblyio/bybit-api)
 
 ## Connect an MCP client
 
@@ -115,4 +115,32 @@ npm run verify:package
 
 ```sh
 BYBIT_TESTNET=true npm run test:live
+```
+
+### Verified live output (2026-12-25, keyless mainnet)
+
+```sh
+$ npm run test:live
+{"ok":true,"checks":["spot/get_ticker","spot/get_instrument_info","spot/get_orderbook","spot/estimate_slippage","spot/round_order","spot/place_order","linear/get_ticker","linear/get_instrument_info","linear/get_orderbook","linear/estimate_slippage","linear/round_order","linear/place_order","linear/get_funding_rate"]}
+```
+
+Verified over both stdio and Streamable HTTP (`--http --host 127.0.0.1 --port 34129 --token ...`) with real MCP JSON-RPC sessions (`initialize`, `tools/list` returning 15 tools: 11 read-only + 4 guarded write tools, and live keyless `tools/call` across `spot` BTCUSDT, `linear` BTCUSDT, and `inverse` BTCUSD):
+
+```json
+{
+  "transport": "streamable-http",
+  "tools": 15,
+  "spotBtcLast": "50089.6",
+  "linearBtcLast": "50066.50",
+  "inverseBtcLast": "50038.50",
+  "inverseTickSize": "0.10",
+  "linearAnnualizedFunding": "-0.0014454",
+  "linearOI": "70276.14999999",
+  "slippage5kBps": "0",
+  "roundedQty": "0.000512",
+  "roundedPrice": "50000.1",
+  "placePreviewDryRun": true,
+  "placePreviewNotionalUsd": "25",
+  "liveGateBlocked": true
+}
 ```
