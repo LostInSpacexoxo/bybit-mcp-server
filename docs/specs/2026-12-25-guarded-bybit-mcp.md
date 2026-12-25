@@ -20,3 +20,9 @@ Expose Bybit v5 market data, account reads and guarded orders through MCP using 
 ## Test plan
 
 Run strict typechecking, build and Vitest. Spawn the built CLI on both transports against a loopback v5 fixture. Exercise the keyless workflow on the fixture and verify a packed installation in a temporary directory. Keep production exchange endpoints out of development and verification runs.
+
+## Implementation details
+
+- Scope cancel-all to one category and symbol. Count open orders across spot, inverse and each linear settlement coin, following exchange cursors. Use the complete effective order when checking an amendment.
+- Value spot market quantities in base coin, inverse quantities as USD contracts and other spot quotes through a USDT cross. Return a partial fill indicator for slippage and reject insufficient depth for market-order valuation.
+- Compare referral headers to a direct SDK control order on the same fixture. The pinned SDK emits `x-referer`.
