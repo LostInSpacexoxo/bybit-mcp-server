@@ -42,13 +42,18 @@ export function quantize(value: Decimal.Value, step: string, up = false) {
 export class Exchange {
   readonly sdk: RestClientV5;
   readonly authenticated: boolean;
+  private readonly shutdown = new AbortController();
   private pending: Promise<unknown> = Promise.resolve();
 
   constructor(readonly config: Config) {
     const { key, secret, baseUrl, testnet, demoTrading } = config;
     this.authenticated = Boolean(key && secret);
     this.sdk = new RestClientV5({ baseUrl, testnet, demoTrading,
-      ...(this.authenticated && { key, secret }) }, { timeout: 15000, maxRedirects: 0 });
+      ...(this.authenticated && { key, secret }) }, { timeout: 15000, maxRedirects: 0, signal: this.shutdown.signal });
+  }
+
+  close() {
+    this.shutdown.abort();
   }
 
   requireAccount() {

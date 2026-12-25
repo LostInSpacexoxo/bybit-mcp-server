@@ -31,6 +31,10 @@ export async function exchangeFixture() {
         : { minOrderQty: '0.001', basePrecision: '0.001', minOrderAmt: '5' },
       ...(derivative && { fundingInterval: 480, settleCoin: inverse ? 'BTC' : 'USDT', leverageFilter: { maxLeverage: '100' } })
     };
+    if (state.stall?.path === path) {
+      state.stall.onRequest();
+      return;
+    }
     if (path === state.failPath) {
       res.writeHead(503);
       res.end('Fixture unavailable');

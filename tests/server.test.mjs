@@ -230,3 +230,23 @@ it('rejects a marketable sell whose execution value can exceed the cap at the be
   await call('amend_order', { ...market, orderId: 'sell-1', qty: '2', live: true }, /max-notional-usd/);
   expect(fixture.requests.every(r => r.method === 'GET')).toBe(true);
 });
+
+it('aborts an in-flight live preflight on stdin EOF', async () => {
+  const started = new Promise(resolve => {
+    fixture.state.stall = { path: '/v5/order/realtime', onRequest: resolve };
+  });
+  const child = spawn(process.execPath, [cli, '--live'], { env: fixture.env });
+  const exited = once(child, 'exit');
+  try {
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+      protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'preflight-test', version: '1' }
+    } }) + '\n');
+    await once(child.stdout, 'data');
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call',
+      params: { name: 'bybit_place_order', arguments: { ...order, live: true } } }) + '\n');
+    await started;
+    child.stdin.end();
+    expect(await exited).toEqual([0, null]);
+    expect(fixture.requests.every(r => r.method === 'GET')).toBe(true);
+  } finally { child.kill(); }
+});

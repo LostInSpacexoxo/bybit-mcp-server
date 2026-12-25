@@ -60,6 +60,7 @@ async function main() {
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
+    exchange.close();
     await stop();
     process.stdin.pause();
   };
