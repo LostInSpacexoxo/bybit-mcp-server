@@ -26,3 +26,4 @@ Run strict typechecking, build and Vitest. Spawn the built CLI on both transport
 - Scope cancel-all to one category and symbol. Count open orders across spot, inverse and each linear settlement coin, following exchange cursors. Use the complete effective order when checking an amendment.
 - Value spot market quantities in base coin, inverse quantities as USD contracts and other spot quotes through a USDT cross. Return a partial fill indicator for slippage and reject insufficient depth for market-order valuation.
 - Compare referral headers to a direct SDK control order on the same fixture. The pinned SDK emits `x-referer`.
+- Value marketable sell limits conservatively at the higher of the limit and best bid. Preserve the venue minimum-notional check at the submitted price.

@@ -7,6 +7,7 @@ export async function exchangeFixture() {
   const secret = randomBytes(32).toString('hex');
   const requests = [];
   const orders = [];
+  const state = { pageSize: 50, failPath: null };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     let body = '';
@@ -30,6 +31,11 @@ export async function exchangeFixture() {
         : { minOrderQty: '0.001', basePrecision: '0.001', minOrderAmt: '5' },
       ...(derivative && { fundingInterval: 480, settleCoin: inverse ? 'BTC' : 'USDT', leverageFilter: { maxLeverage: '100' } })
     };
+    if (path === state.failPath) {
+      res.writeHead(503);
+      res.end('Fixture unavailable');
+      return;
+    }
     let result;
     let retCode = 0;
     let retMsg = 'OK';
@@ -48,8 +54,12 @@ export async function exchangeFixture() {
     } else if (path === '/v5/market/funding/history') {
       result = { list: [{ symbol, fundingRate: '0.0001' }] };
     } else if (path === '/v5/order/realtime') {
-      result = { list: orders.filter(o => o.category === category && (!params.symbol || o.symbol === symbol)
-        && (!params.orderId || o.orderId === params.orderId) && (!params.orderLinkId || o.orderLinkId === params.orderLinkId)), nextPageCursor: '' };
+      const matches = orders.filter(o => o.category === category && (!params.symbol || o.symbol === symbol)
+        && (!params.settleCoin || params.settleCoin === (o.settleCoin ?? 'USDT'))
+        && (!params.orderId || o.orderId === params.orderId) && (!params.orderLinkId || o.orderLinkId === params.orderLinkId));
+      const offset = Number(params.cursor ?? 0);
+      result = { list: matches.slice(offset, offset + state.pageSize),
+        nextPageCursor: offset + state.pageSize < matches.length ? String(offset + state.pageSize) : '' };
     } else if (path === '/v5/order/create') {
       const orderId = String(orders.length + 1);
       orders.push({ ...params, orderId, orderStatus: 'New' });
@@ -72,7 +82,7 @@ export async function exchangeFixture() {
   await once(server, 'listening');
   const baseUrl = 'http://127.0.0.1:' + server.address().port;
   return { baseUrl, key, secret, requests, orders,
-    env: { BYBIT_BASE_URL: baseUrl, BYBIT_API_KEY: key, BYBIT_API_SECRET: secret },
+    state, env: { BYBIT_BASE_URL: baseUrl, BYBIT_API_KEY: key, BYBIT_API_SECRET: secret },
     close: () => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); })
   };
 }

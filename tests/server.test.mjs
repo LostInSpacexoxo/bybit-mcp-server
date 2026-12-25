@@ -175,3 +175,58 @@ it.each(['EOF','SIGTERM','SIGINT'])('closes stdio cleanly on %s', async reason =
   expect(await exited).toEqual([0, null]);
   expect(JSON.parse(output).result.serverInfo.version).toBe('0.1.0');
 });
+
+it('counts paginated orders across symbols and linear settlement coins and fails closed on read errors', async () => {
+  const { call } = await session('http', ['--live', '--max-open-orders', '3']);
+  fixture.state.pageSize = 1;
+  fixture.orders.push({ ...order, symbol: 'ETHUSDT' }, { ...order, symbol: 'ETHBTC' },
+    { ...order, category: 'linear', settleCoin: 'USDC' });
+  await call('place_order', { ...order, live: true }, /max-open-orders/);
+  expect(fixture.requests.some(r => r.params.cursor === '1')).toBe(true);
+  expect(fixture.requests.some(r => r.params.settleCoin === 'USDC')).toBe(true);
+  fixture.orders.length = 0;
+  fixture.state.failPath = '/v5/order/realtime';
+  await call('place_order', { ...order, live: true }, /HTTP error 503/);
+  await call('place_order', { ...order, qty: '0.001', live: true }, /minimum/);
+  expect(fixture.requests.every(r => r.method === 'GET')).toBe(true);
+});
+
+it('serializes competing live placements between HTTP requests', async () => {
+  const { client } = await session('http', ['--live', '--max-open-orders', '1']);
+  const request = { name: 'bybit_place_order', arguments: { ...order, live: true } };
+  const responses = await Promise.all([client.callTool(request), client.callTool(request)]);
+  expect(responses.filter(r => !r.isError)).toHaveLength(1);
+  expect(responses.find(r => r.isError)?.content[0].text).toMatch(/max-open-orders/);
+  expect(fixture.requests.filter(r => r.path === '/v5/order/create')).toHaveLength(1);
+});
+
+it('passes rounded derivative TP/SL and spot market unit through to the SDK', async () => {
+  const { call } = await session('stdio', ['--live']);
+  const derivatives = { ...order, category: 'inverse', symbol: 'BTCUSD', side: 'Sell', qty: '35.9',
+    timeInForce: 'PostOnly', takeProfit: '92.038', stopLoss: '120.059', orderLinkId: 'fixture-limit', live: true };
+  const { payload } = await call('place_order', derivatives);
+  expect(fixture.requests.at(-1).params).toEqual(payload);
+  expect(payload).toMatchObject({ qty: '35', price: '100.05', timeInForce: 'PostOnly',
+    takeProfit: '92', stopLoss: '120.05', orderLinkId: 'fixture-limit' });
+  await call('place_order', { ...market, qty: '0.3091', orderType: 'Market', side: 'Buy', live: true });
+  expect(fixture.requests.at(-1).params).toMatchObject({ marketUnit: 'baseCoin', qty: '0.309' });
+  await call('place_order', { ...market, qty: '3', orderType: 'Market', side: 'Buy', live: true }, /Insufficient/);
+});
+
+it('reports an unsuccessful keyless workflow as JSON with a nonzero exit', async () => {
+  fixture.state.failPath = '/v5/market/tickers';
+  await expect(exec(process.execPath, ['scripts/live.mjs'], { env: fixture.env })).rejects.toMatchObject({
+    code: 1, stdout: expect.stringContaining('"ok":false')
+  });
+});
+
+it('rejects a marketable sell whose execution value can exceed the cap at the best bid', async () => {
+  const { call } = await session('stdio', ['--live']);
+  const sell = { ...order, side: 'Sell', price: '5', qty: '2' };
+  const preview = await call('place_order', sell);
+  expect(preview).toMatchObject({ estimatedNotionalUsd: '198', withinNotionalCap: false, meetsMinNotional: true });
+  await call('place_order', { ...sell, live: true }, /max-notional-usd/);
+  fixture.orders.push({ ...sell, qty: '1', orderId: 'sell-1', orderStatus: 'New' });
+  await call('amend_order', { ...market, orderId: 'sell-1', qty: '2', live: true }, /max-notional-usd/);
+  expect(fixture.requests.every(r => r.method === 'GET')).toBe(true);
+});

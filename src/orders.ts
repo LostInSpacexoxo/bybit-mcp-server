@@ -16,7 +16,13 @@ async function valuation(ex: Exchange, instrument: Instrument, qty: string, side
     if (!fill.complete) throw new ToolError('Insufficient order book depth to value market order');
     quote = new D(fill.filledQuote);
   }
-  const usd = quote.mul(await ex.usdRate(instrument.quoteCoin));
+  // A marketable sell can execute above its limit. A low limit must not understate the USD guard.
+  let capQuote = quote;
+  if (price && side === 'Sell' && instrument.category !== 'inverse') {
+    const bestBid = (await ex.book(instrument, 1)).b[0];
+    if (bestBid) capQuote = D.max(quote, positive(bestBid[0], 'best bid').mul(qty));
+  }
+  const usd = capQuote.mul(await ex.usdRate(instrument.quoteCoin));
   return { estimatedNotionalUsd: usd.toFixed(), meetsMinNotional: quote.gte(instrument.minNotional),
     meetsMinQty: new D(qty).gt(0) && new D(qty).gte(instrument.minOrderQty),
     withinNotionalCap: usd.lte(ex.config.maxNotional) };
@@ -106,6 +112,8 @@ export function amendOrder(ex: Exchange, p: z.infer<typeof amend>) {
     const qty = p.qty === undefined ? undefined : quantize(p.qty, i.qtyStep);
     const price = p.price === undefined ? undefined : roundPrice(p.price, i);
     const payload = { ...identity, price, qty, ...roundedTriggers(p, i) };
+    // A keyless preview cannot know the resting side. Use the conservative sell valuation.
+    let side: 'Buy' | 'Sell' = 'Sell';
     let effectiveQty = qty;
     let effectivePrice = price;
     if (live || (ex.authenticated && (!qty || !price))) {
@@ -114,11 +122,12 @@ export function amendOrder(ex: Exchange, p: z.infer<typeof amend>) {
       if (!current || current.orderType !== 'Limit' || !['New', 'PartiallyFilled', 'Untriggered'].includes(current.orderStatus)) {
         throw new ToolError('Amendment requires an open limit order');
       }
+      side = current.side;
       effectiveQty ??= positive(current.qty, 'existing order quantity').toFixed();
       effectivePrice ??= positive(current.price, 'existing order price').toFixed();
     }
     const checks = effectiveQty && (effectivePrice || category === 'inverse')
-      ? await valuation(ex, i, effectiveQty, 'Buy', effectivePrice) : undefined;
+      ? await valuation(ex, i, effectiveQty, side, effectivePrice) : undefined;
     const preview = { dryRun: !live, payload, estimatedNotionalUsd: null as string | null, ...checks };
     if (!live) return preview;
     if (!checks) throw new ToolError('Cannot value amended order');
