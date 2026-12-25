@@ -1,0 +1,45 @@
+{
+  "name": "bybit-mcp-server",
+  "version": "0.1.0",
+  "description": "Guarded Bybit v5 tools for Model Context Protocol clients",
+  "type": "module",
+  "license": "MIT",
+  "repository": "github:LostInSpacexoxo/bybit-mcp-server",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "bybit-mcp-server": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "scripts/live.mjs"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "prepare": "npm run build",
+    "pretest": "npm run build",
+    "test": "vitest run",
+    "test:live": "node scripts/live.mjs",
+    "verify:package": "node scripts/verify-package.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "bybit-api": "4.10.2",
+    "decimal.js": "^10.6.0",
+    "zod": "^4.4.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.19.0",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.1",
+    "vitest": "4.1.12"
+  },
+  "overrides": {
+    "bybit-api": {
+      "axios": "1.23.0"
+    }
+  }
+}
